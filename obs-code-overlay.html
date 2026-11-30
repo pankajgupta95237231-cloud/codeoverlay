@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TPGX Live OBS Auto Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: transparent;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      position: relative;
+      color: #ffffff;
+    }
+
+    /* Centered card so it never goes outside Vertical (9:16) stream */
+    .stream-card {
+      position: fixed;
+      top: 130px;
+      left: 50%;
+      transform: translate(-50%, -14px);
+      width: min(86vw, 420px);
+      padding: 20px 22px;
+      border-radius: 18px;
+      background: rgba(15, 19, 28, 0.94);
+      border: 2px solid #10b981;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 20;
+      text-align: center;
+    }
+
+    .stream-card.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .card-badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #10b981;
+      background: rgba(16, 185, 129, 0.16);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .code-digit-box {
+      font-size: 2.6rem;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: #ffffff;
+      margin: 6px 0;
+    }
+
+    .card-sub {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    .exact-answer-box {
+      margin-top: 8px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #ecfdf5;
+      word-break: break-word;
+    }
+
+    .toggle-panel-btn {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 60;
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(15, 23, 42, 0.9);
+      color: #e2e8f0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .control-drawer {
+      position: fixed;
+      bottom: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 370px);
+      max-height: 78vh;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.98);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 16px;
+      padding: 16px;
+      z-index: 60;
+      display: none;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.75);
+    }
+
+    .control-drawer.open { display: block; }
+    .control-drawer h3 { font-size: 1rem; margin-bottom: 10px; color: #34d399; }
+    .c-field { margin-bottom: 10px; }
+    .c-field label { display: block; font-size: 0.75rem; color: #94a3b8; margin-bottom: 4px; }
+    .c-field input, .c-field select {
+      width: 100%; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.15); background: #0f172a; color: #fff; font-size: 0.84rem;
+    }
+    .c-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .c-row-3 { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; align-items: end; }
+    .c-btn {
+      padding: 8px 11px; border-radius: 8px; border: none; font-weight: 700;
+      font-size: 0.78rem; cursor: pointer; background: #10b981; color: #052e16;
+    }
+    .c-btn-sec { background: #334155; color: #f8fafc; }
+    .status-line { margin-top: 10px; font-size: 0.78rem; color: #cbd5e1; line-height: 1.4; }
+  </style>
+</head>
+<body>
+
+  <div class="stream-card" id="streamCard">
+    <div class="card-badge" id="cardBadge">STREAM CODE</div>
+    <div id="cardBody"></div>
+  </div>
+
+  <button type="button" class="toggle-panel-btn" id="toggleDrawerBtn">Overlay Setup</button>
+
+  <div class="control-drawer" id="controlDrawer">
+    <h3>TPGX Live OBS Scheduler</h3>
+
+    <div class="c-field">
+      <label>Stream Mode</label>
+      <select id="modeSelect">
+        <option value="daily">Daily 8-Digit Code (8 Popups)</option>
+        <option value="finale">Game End Finale (3 Exact Answers)</option>
+      </select>
+    </div>
+
+    <div class="c-field">
+      <label>8-Digit Code (Daily Mode)</label>
+      <input type="text" id="eightDigitInput" maxlength="8" value="84920173" />
+    </div>
+
+    <div class="c-row">
+      <div class="c-field">
+        <label>Daily Min Gap (Min)</label>
+        <input type="number" id="minGapInput" min="0.1" step="0.1" max="60" value="11" />
+      </div>
+      <div class="c-field">
+        <label>Daily Max Gap (Min)</label>
+        <input type="number" id="maxGapInput" min="0.1" step="0.1" max="60" value="15" />
+      </div>
+    </div>
+
+    <div class="c-field">
+      <label>Visible Duration (Seconds)</label>
+      <input type="number" id="showSecInput" min="5" max="120" value="30" />
+    </div>
+
+    <div id="finaleSetupBox" style="display:none; border-top:1px solid rgba(255,255,255,0.12); padding-top:10px; margin-top:8px;">
+      <div class="c-row-3">
+        <div class="c-field"><label>Exact Answer 1</label><input type="text" id="fa1" placeholder="e.g. Gabbar" /></div>
+        <div class="c-field"><label>After (Min)</label><input type="number" id="ft1" min="0.1" step="0.1" value="15" /></div>
+      </div>
+      <div class="c-row-3">
+        <div class="c-field"><label>Exact Answer 2</label><input type="text" id="fa2" placeholder="e.g. Stage 5" /></div>
+        <div class="c-field"><label>After (Min)</label><input type="number" id="ft2" min="0.1" step="0.1" value="12" /></div>
+      </div>
+      <div class="c-row-3">
+        <div class="c-field"><label>Exact Answer 3</label><input type="text" id="fa3" placeholder="e.g. Leo" /></div>
+        <div class="c-field"><label>After (Min)</label><input type="number" id="ft3" min="0.1" step="0.1" value="17" /></div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+      <button type="button" class="c-btn" id="startScheduleBtn">Start Auto Schedule</button>
+      <button type="button" class="c-btn c-btn-sec" id="triggerNowBtn">Test Show Now</button>
+      <button type="button" class="c-btn c-btn-sec" id="stopScheduleBtn">Stop</button>
+    </div>
+
+    <div class="status-line" id="statusLine">Ready.</div>
+  </div>
+
+  <script>
+    // Set true if you want schedule to start automatically on load
+    const AUTO_START_ON_LOAD = false;
+
+    const cardEl = document.getElementById('streamCard');
+    const badgeEl = document.getElementById('cardBadge');
+    const bodyEl = document.getElementById('cardBody');
+    const statusEl = document.getElementById('statusLine');
+    const drawerEl = document.getElementById('controlDrawer');
+    const modeSelect = document.getElementById('modeSelect');
+    const finaleBox = document.getElementById('finaleSetupBox');
+
+    let timerHandle = null;
+    let hideHandle = null;
+    let queueEvents = [];
+    let currentIndex = 0;
+
+    document.getElementById('toggleDrawerBtn').addEventListener('click', () => {
+      drawerEl.classList.toggle('open');
+    });
+
+    modeSelect.addEventListener('change', () => {
+      finaleBox.style.display = modeSelect.value === 'finale' ? 'block' : 'none';
+    });
+
+    function randomGapMs(minMin, maxMin) {
+      const low = Math.max(0.05, Number(minMin) || 11);
+      const high = Math.max(low, Number(maxMin) || 15);
+      const minutes = low + Math.random() * (high - low);
+      return Math.round(minutes * 60 * 1000);
+    }
+
+    function minutesToMs(minVal, fallbackMin) {
+      const m = Number(minVal);
+      const safeMin = (!isNaN(m) && m > 0) ? m : fallbackMin;
+      return Math.round(safeMin * 60 * 1000);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function showCard(badge, htmlContent, durationSec = 30) {
+      clearTimeout(hideHandle);
+      badgeEl.textContent = badge;
+      bodyEl.innerHTML = htmlContent;
+      cardEl.classList.add('visible');
+
+      hideHandle = setTimeout(() => {
+        cardEl.classList.remove('visible');
+      }, Math.max(3, Number(durationSec) || 30) * 1000);
+    }
+
+    function buildQueue() {
+      const mode = modeSelect.value;
+      const showSec = Number(document.getElementById('showSecInput').value) || 30;
+      const minGap = Number(document.getElementById('minGapInput').value) || 11;
+      const maxGap = Number(document.getElementById('maxGapInput').value) || 15;
+      const list = [];
+
+      if (mode === 'daily') {
+        const rawCode = (document.getElementById('eightDigitInput').value || '').trim();
+        const digits = rawCode.split('').filter(Boolean);
+        digits.forEach((digit, idx) => {
+          list.push({
+            delayMs: randomGapMs(minGap, maxGap),
+            durationSec: showSec,
+            badge: `CODE DIGIT ${idx + 1} / ${digits.length}`,
+            html: `
+              <div class="code-digit-box">${escapeHtml(digit)}</div>
+              <div class="card-sub">Redeem on TPGX Live website</div>
+            `
+          });
+        });
+      } else {
+        const answers = [
+          { num: 1, text: document.getElementById('fa1').value.trim(), delayMs: minutesToMs(document.getElementById('ft1').value, 15) },
+          { num: 2, text: document.getElementById('fa2').value.trim(), delayMs: minutesToMs(document.getElementById('ft2').value, 12) },
+          { num: 3, text: document.getElementById('fa3').value.trim(), delayMs: minutesToMs(document.getElementById('ft3').value, 17) }
+        ];
+
+        answers.forEach(item => {
+          list.push({
+            delayMs: item.delayMs,
+            durationSec: showSec,
+            badge: `FINALE ANSWER ${item.num} / 3`,
+            html: `
+              <div class="exact-answer-box">${escapeHtml(item.text || '-')}</div>
+              <div class="card-sub">Submit exact answer on TPGX Live</div>
+            `
+          });
+        });
+      }
+
+      return list;
+    }
+
+    function runNextEvent() {
+      if (currentIndex >= queueEvents.length) {
+        statusEl.textContent = 'All scheduled stream popups completed.';
+        return;
+      }
+      const item = queueEvents[currentIndex];
+      const mins = (item.delayMs / 60000).toFixed(1);
+      statusEl.textContent = `Next (${item.badge}) in ~${mins} min...`;
+
+      timerHandle = setTimeout(() => {
+        showCard(item.badge, item.html, item.durationSec);
+        currentIndex += 1;
+        runNextEvent();
+      }, item.delayMs);
+    }
+
+    function startSchedule() {
+      clearTimeout(timerHandle);
+      clearTimeout(hideHandle);
+      queueEvents = buildQueue();
+      currentIndex = 0;
+      runNextEvent();
+    }
+
+    document.getElementById('startScheduleBtn').addEventListener('click', startSchedule);
+
+    document.getElementById('stopScheduleBtn').addEventListener('click', () => {
+      clearTimeout(timerHandle);
+      clearTimeout(hideHandle);
+      cardEl.classList.remove('visible');
+      statusEl.textContent = 'Schedule stopped.';
+    });
+
+    document.getElementById('triggerNowBtn').addEventListener('click', () => {
+      const showSec = Number(document.getElementById('showSecInput').value) || 30;
+      if (modeSelect.value === 'daily') {
+        const code = (document.getElementById('eightDigitInput').value || '84920173').trim();
+        const firstDigit = code.charAt(0) || '8';
+        showCard('TEST CODE DIGIT 1', `<div class="code-digit-box">${escapeHtml(firstDigit)}</div><div class="card-sub">Preview mode</div>`, showSec);
+      } else {
+        const a1 = document.getElementById('fa1').value.trim() || 'Answer 1';
+        showCard('TEST FINALE ANSWER 1', `<div class="exact-answer-box">${escapeHtml(a1)}</div><div class="card-sub">Preview mode</div>`, showSec);
+      }
+    });
+
+    if (AUTO_START_ON_LOAD) {
+      startSchedule();
+    }
+  </script>
+</body>
+</html>
